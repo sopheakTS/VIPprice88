@@ -393,7 +393,31 @@
                 isDownloadingOffline = false;
             }
         }
-
+    // ទាញរូបភាពថ្មីៗដែលមិនទាន់មានក្នុងម៉ាស៊ីន ដាក់ចូល Offline ស្ងាត់ៗដោយស្វ័យប្រវត្តិ
+    async function syncMissingImagesSilently() {
+        if (!navigator.onLine || !('caches' in window) || isDownloadingOffline) return;
+        try {
+            const cache = await caches.open(IMAGE_CACHE_NAME);
+            const urls = [...new Set([
+                ...posters,
+                ...Object.values(brandLogos),
+                ...products.map(p => p.linkphoto).filter(u => u && u.startsWith('http'))
+            ])];
+    
+            // រើសយកតែរូបណាដែលមិនទាន់មានក្នុង Cache មកទាញប៉ុណ្ណោះ (មិនទាញជាន់គ្នាទេ)
+            for (const url of urls) {
+                if (!navigator.onLine) break;
+                const existing = await cache.match(url);
+                if (!existing) {
+                    try {
+                        const resp = await fetch(url, { mode: 'no-cors' });
+                        await cache.put(url, resp);
+                    } catch (e) {}
+                }
+            }
+        } catch (e) {}
+    }
+            
         function escapeHtml(str) {
             return String(str || '')
                 .replace(/&/g, '&amp;')
