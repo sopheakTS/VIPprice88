@@ -629,7 +629,8 @@
 
                 products = parseJSONData(rawData);
                 buildHomeGrids();
-
+                syncMissingImagesSilently();
+                
                 if (!hasInitialRouted) {
                     handleInitialRoute();
                 } else {
