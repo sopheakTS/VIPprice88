@@ -54,12 +54,12 @@
 
     <main class="w-full pb-16">
 
-        <!-- Inline Error Message Box (ជំនួស alert() ដើម្បីកុំឲ្យគាំង) -->
+        <!-- Inline Error Message Box -->
         <div id="errorBanner" class="hidden max-w-7xl mx-auto px-4 mt-4">
             <div class="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-2xl flex flex-wrap items-center justify-between gap-3 shadow-sm">
                 <span id="errorBannerText" class="text-sm font-medium"></span>
                 <div class="flex items-center gap-2">
-                    <button onclick="fetchGoogleSheetData()" class="bg-red-600 hover:bg-red-700 text-white text-xs font-bold px-3 py-1.5 rounded-xl transition">ព្យាយាមម្តងទៀត</button>
+                    <button onclick="fetchGoogleSheetData(false)" class="bg-red-600 hover:bg-red-700 text-white text-xs font-bold px-3 py-1.5 rounded-xl transition">ព្យាយាមម្តងទៀត</button>
                     <button onclick="hideError()" class="text-red-500 hover:text-red-800 font-bold px-2 py-1 rounded-lg">✕</button>
                 </div>
             </div>
@@ -87,7 +87,6 @@
                         <h2 class="text-2xl md:text-3xl font-extrabold text-slate-900" id="homeTitleBrand">ម៉ាកយីហោ</h2>
                     </div>
                     <div id="homeBrandsGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3 md:gap-5">
-                        <!-- Loading skeleton -->
                         <div class="bg-white rounded-2xl border border-slate-200 h-32 animate-pulse"></div>
                         <div class="bg-white rounded-2xl border border-slate-200 h-32 animate-pulse"></div>
                         <div class="bg-white rounded-2xl border border-slate-200 h-32 animate-pulse"></div>
@@ -101,7 +100,6 @@
                         <h2 class="text-2xl md:text-3xl font-extrabold text-slate-900" id="homeTitleCat">ប្រភេទទំនិញ</h2>
                     </div>
                     <div id="homeCategoriesGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3 md:gap-5">
-                        <!-- Loading skeleton -->
                         <div class="bg-white rounded-2xl border border-slate-200 h-36 animate-pulse"></div>
                         <div class="bg-white rounded-2xl border border-slate-200 h-36 animate-pulse"></div>
                         <div class="bg-white rounded-2xl border border-slate-200 h-36 animate-pulse"></div>
@@ -239,7 +237,12 @@
         
         let currentFilterType = 'all'; 
         let currentFilterValue = '';
-        let currentLang = 'km'; 
+        let currentLang = 'km';
+
+        // អថេរសម្រាប់ Auto-Sync
+        let lastRawDataStr = '';
+        let currentModalIdx = null;
+        let isSyncing = false;
 
         const searchInput = document.getElementById('searchInput');
         const homeView = document.getElementById('homeView');
@@ -265,7 +268,6 @@
             'JC TOP': 'https://i.ibb.co/PvkD2WJ9/JC-top-logo.webp'
         };
 
-        // បង្ហាញសារជូនដំណឹងកំហុស (ជំនួស alert ដើម្បីកុំឲ្យគាំង)
         function showError(msg) {
             if (errorBanner && errorBannerText) {
                 errorBannerText.textContent = msg;
@@ -277,7 +279,6 @@
             if (errorBanner) errorBanner.classList.add('hidden');
         }
 
-        // ការពារអក្សរពិសេស HTML កុំឲ្យខូចកូដ
         function escapeHtml(str) {
             return String(str || '')
                 .replace(/&/g, '&amp;')
@@ -287,12 +288,10 @@
                 .replace(/'/g, '&#39;');
         }
 
-        // ការពារសញ្ញា ' ក្នុង URL សម្រាប់ onerror attribute
         function safeUrlEncode(str) {
             return encodeURIComponent(String(str || '')).replace(/'/g, '%27');
         }
 
-        // កំណត់ទម្រង់តម្លៃ 00.00 $
         function formatPrice(val) {
             if (!val || String(val).trim() === '') return '';
             const num = parseFloat(val);
@@ -302,7 +301,7 @@
         function translateVariant(variantStr) {
             if (currentLang === 'km' || !variantStr) return variantStr;
             let translated = String(variantStr);
-            const dict = { 'ប្រអប់': '盒', 'កំប៉ុង': '罐', 'កេស': '箱', 'កញ្ចប់': '包', 'បាវ': '袋', 'ដើម': '根'  };
+            const dict = { 'ប្រអប់': '盒', 'កំប៉ុង': '罐', 'កេស': '箱', 'កញ្ចប់': '包', 'បាវ': '袋', 'ដើម': '根' };
             for (let key in dict) translated = translated.split(key).join(dict[key]);
             return translated;
         }
@@ -337,6 +336,7 @@
             buildHomeGrids();
             updateSidebarInfo();
             if (!productView.classList.contains('hidden')) filterData();
+            if (!imageModal.classList.contains('hidden') && currentModalIdx !== null) openModal(currentModalIdx);
         }
 
         // Auto-rotate hero slider
@@ -367,7 +367,6 @@
             for (let i = 1; i < rows.length; i++) {
                 const row = rows[i];
                 if (Array.isArray(row) && row.length >= 2 && row[COL_NAME_KM]) {
-                    // មុខងារចាប់យកលេខ 0 កុំឲ្យវាគិតថាទទេ
                     const safeStr = (val) => (val !== null && val !== undefined && val !== '') ? String(val).trim() : '';
                     
                     result.push({
@@ -415,43 +414,84 @@
                 } else if (params.get('page') === 'about') {
                     showAbout(true);
                 }
-            } catch (e) {
-                // Ignore URL parsing errors in restricted iframe environments
-            }
+            } catch (e) {}
         }
 
-        async function fetchGoogleSheetData() {
+        // ទាញទិន្នន័យពី Google Sheet (គាំទ្រទាំងពេលបើកដំបូង និង Auto-Sync ស្ងាត់ៗ)
+        async function fetchGoogleSheetData(isSilent = false) {
+            if (isSyncing) return;
+            isSyncing = true;
             try {
-                hideError();
-                const response = await fetch(API_URL);
-                if (!response.ok) {
-                    throw new Error('HTTP ' + response.status);
-                }
+                if (!isSilent) hideError();
+                const response = await fetch(API_URL + '?t=' + Date.now());
+                if (!response.ok) throw new Error('HTTP ' + response.status);
+                
                 const textData = await response.text();
                 
+                if (isSilent && textData === lastRawDataStr) {
+                    isSyncing = false;
+                    return;
+                }
+
                 let rawData;
                 try {
                     rawData = JSON.parse(textData);
                 } catch (parseErr) {
-                    showError('⚠️ ទម្រង់ទិន្នន័យពី API មិនត្រឹមត្រូវទេ សូមពិនិត្យ Google Apps Script ម្តងទៀត។');
-                    buildHomeGrids();
+                    if (!isSilent) {
+                        showError('⚠️ ទម្រង់ទិន្នន័យពី API មិនត្រឹមត្រូវទេ សូមពិនិត្យ Google Apps Script ម្តងទៀត។');
+                        buildHomeGrids();
+                    }
+                    isSyncing = false;
                     return;
                 }
                 
                 if (rawData && rawData.error) {
-                    showError('⚠️ បញ្ហាពីទិន្នន័យ (API): ' + rawData.error);
-                    buildHomeGrids();
+                    if (!isSilent) {
+                        showError('⚠️ បញ្ហាពីទិន្នន័យ (API): ' + rawData.error);
+                        buildHomeGrids();
+                    }
+                    isSyncing = false;
                     return;
                 }
                 
+                lastRawDataStr = textData;
                 products = parseJSONData(rawData);
                 buildHomeGrids();
-                handleInitialRoute();
+
+                if (!isSilent) {
+                    handleInitialRoute();
+                } else {
+                    if (!productView.classList.contains('hidden')) {
+                        filterData(true);
+                    }
+                    if (!imageModal.classList.contains('hidden') && currentModalIdx !== null && products[currentModalIdx]) {
+                        openModal(currentModalIdx);
+                    }
+                    showLiveUpdateToast();
+                }
                 
             } catch (error) { 
-                showError('⚠️ មិនអាចទាញយកទិន្នន័យបានទេ! សូមពិនិត្យការភ្ជាប់អ៊ីនធឺណិត ឬ API Link។');
-                buildHomeGrids();
+                if (!isSilent) {
+                    showError('⚠️ មិនអាចទាញយកទិន្នន័យបានទេ! សូមពិនិត្យការភ្ជាប់អ៊ីនធឺណិត ឬ API Link។');
+                    buildHomeGrids();
+                }
+            } finally {
+                isSyncing = false;
             }
+        }
+
+        function showLiveUpdateToast() {
+            let toast = document.getElementById('liveSyncToast');
+            if (!toast) {
+                toast = document.createElement('div');
+                toast.id = 'liveSyncToast';
+                toast.className = 'fixed bottom-5 right-5 z-[110] bg-emerald-600 text-white text-xs font-bold px-4 py-2.5 rounded-full shadow-lg transition-opacity duration-300 pointer-events-none';
+                document.body.appendChild(toast);
+            }
+            toast.textContent = currentLang === 'km' ? '🔄 បានធ្វើបច្ចុប្បន្នភាពទិន្នន័យថ្មី!' : '🔄 数据已实时更新!';
+            toast.style.opacity = '1';
+            clearTimeout(window._toastTimer);
+            window._toastTimer = setTimeout(() => { toast.style.opacity = '0'; }, 2500);
         }
 
         function buildHomeGrids() {
@@ -482,7 +522,6 @@
                 }).join('')
                 : `<div class="col-span-full text-center text-slate-400 text-sm py-6">${currentLang === 'km' ? 'មិនទាន់មានទិន្នន័យម៉ាកយីហោ' : '暂无品牌数据'}</div>`;
 
-            // ប្រអប់ពិសេសចំនួន ២ (ស្តុកថ្មី និង ទំនិញទាំងអស់) ដាក់នៅខាងមុខប្រភេទទំនិញ
             const newArrivalsCard = `<div onclick="showNewArrivals()" class="bg-gradient-to-br from-red-50 to-white rounded-2xl border-2 border-red-200 p-4 flex flex-col items-center justify-center cursor-pointer hover:shadow-xl hover:-translate-y-1 transition-all group">
                 <div class="h-16 md:h-20 w-16 md:w-20 rounded-2xl bg-red-600 text-white flex flex-col items-center justify-center mb-3 shadow-md group-hover:scale-110 transition">
                     <svg class="w-8 h-8 md:w-9 md:h-9" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z"></path></svg>
@@ -573,7 +612,6 @@
             }
         }
 
-        // ចាប់យកការចុចប៊ូតុង ថយក្រោយ (Back/Forward) របស់ Browser
         window.addEventListener('popstate', () => {
             try {
                 const params = new URLSearchParams(window.location.search);
@@ -717,7 +755,6 @@
             }
             labelsHtml += '</div>';
 
-            // បង្ហាញទាំងតម្លៃ "លក់រាយ" និង "បោះដុំ"
             return `<div class="bg-white rounded-2xl border border-slate-200 p-3 transition-all flex flex-col justify-between cursor-pointer group ${cardClass}" onclick="openModal(${p._idx})">
                 <div class="mb-3 bg-[#f8fafc] rounded-xl p-2 flex items-center justify-center h-32 md:h-44 relative overflow-hidden">
                     ${labelsHtml}
@@ -795,6 +832,7 @@
         }
 
         function openModal(productIdx) {
+            currentModalIdx = productIdx;
             const p = products[productIdx];
             if (!p) return;
 
@@ -811,7 +849,6 @@
 
             let bodyHtml = '';
             if (rawDetails) {
-                // ប្លង់ទន្ទឹមគ្នា៖ ព័ត៌មានលម្អិតនៅខាងឆ្វេង និង តម្លៃលក់រាយ-បោះដុំនៅខាងស្តាំ
                 let rightPriceHtml = '';
                 if (salePrice || vipPrice) {
                     rightPriceHtml = `<div class='shrink-0 flex flex-col gap-2 items-stretch'>`;
@@ -837,7 +874,6 @@
                     </div>
                 `;
             } else if (salePrice || vipPrice) {
-                // ករណីគ្មានព័ត៌មានលម្អិត ដាក់តម្លៃទាំង២នៅកណ្តាលស្អាត
                 bodyHtml = `<div class='mt-3 flex flex-wrap justify-center items-center gap-2'>`;
                 if (salePrice) {
                     bodyHtml += `<div class='inline-flex items-baseline gap-1.5 bg-slate-100 border border-slate-200 px-3.5 py-1.5 rounded-full'><span class='text-xs md:text-sm text-slate-500 font-semibold'>${saleLabel}</span><span class='text-base md:text-lg font-bold text-slate-800'>${salePrice}</span></div>`;
@@ -858,18 +894,29 @@
         }
 
         function closeModal() {
+            currentModalIdx = null;
             imageModal.classList.add('hidden');
             modalImg.removeAttribute('src');
         }
 
-        // បិទ Modal ដោយចុចគ្រាប់ចុច Escape
         document.addEventListener('keydown', (e) => {
             if (e.key === 'Escape' && !imageModal.classList.contains('hidden')) {
                 closeModal();
             }
         });
 
-        fetchGoogleSheetData();
+        // Auto-Sync ពេលត្រឡប់មកផ្ទាំងវេបសាយវិញ
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') fetchGoogleSheetData(true);
+        });
+        window.addEventListener('focus', () => fetchGoogleSheetData(true));
+
+        // Auto-Sync ស្ងាត់ៗរៀងរាល់ ១៥ វិនាទីម្តង
+        setInterval(() => {
+            if (document.visibilityState === 'visible') fetchGoogleSheetData(true);
+        }, 15000);
+
+        fetchGoogleSheetData(false);
     </script>
 </body>
 </html>
